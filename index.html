@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDV genotype predictor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#eef2f4; --panel:#ffffff; --ink:#13212b; --muted:#5b6b76; --line:#d5dde2;
+  --accent:#0f4c5c; --accent-ink:#ffffff; --accent-soft:#dbe9ec;
+  --A:#2e9e6b; --C:#3a6ea5; --G:#e0a526; --T:#c8453b;
+  --high:#1f7a4d; --medium:#a8740a; --low:#b3392f;
+  --display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --body:"Instrument Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--body)}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid #f0b429;outline-offset:2px}
+header.top{max-width:1180px;margin:0 auto;padding:36px 24px 8px}
+h1{font:700 clamp(2rem,4vw,3rem)/1.05 var(--display);letter-spacing:-.02em;margin:0 0 10px}
+header p{max-width:62ch;margin:0;color:var(--muted)}
+main{max-width:1180px;margin:0 auto;padding:20px 24px 56px;display:grid;grid-template-columns:minmax(300px,420px) 1fr;gap:28px;align-items:start}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:20px}
+.input-panel{position:sticky;top:16px}
+@media(max-width:860px){.input-panel{position:static}}
+label.field{display:block;font-weight:600;margin-bottom:8px}
+textarea{width:100%;min-height:220px;resize:vertical;font:13px/1.45 var(--mono);color:var(--ink);background:#f8fafb;border:1px solid var(--line);border-radius:6px;padding:12px;word-break:break-all}
+textarea:focus-visible{outline-offset:0}
+.ribbon{margin:10px 0 4px;height:14px;border-radius:3px;overflow:hidden;background:var(--line)}
+.ribbon canvas{display:block;width:100%;height:100%}
+.meta{display:flex;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted);min-height:20px}
+.legend span{display:inline-flex;align-items:center;gap:4px;margin-left:10px}
+.legend i{width:9px;height:9px;border-radius:2px;display:inline-block}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+button,.btn{font:600 15px var(--body);border-radius:6px;padding:10px 16px;border:1px solid var(--accent);cursor:pointer;background:var(--accent);color:var(--accent-ink)}
+button.secondary,.btn.secondary{background:transparent;color:var(--accent)}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button.secondary:hover:not(:disabled){background:var(--accent-soft);filter:none}
+button:disabled{opacity:.55;cursor:wait}
+.hint{font-size:13px;color:var(--muted);margin:14px 0 0}
+.hint b{color:var(--ink);font-weight:600}
+#error{display:none;margin-top:14px;padding:10px 12px;border-radius:6px;background:#fbe9e7;color:#7d241b;font-size:14px}
+
+/* results */
+.empty{border:1px dashed #b7c4cb;border-radius:10px;padding:40px 28px;color:var(--muted);background:transparent}
+.empty h2{font:700 1.25rem var(--display);color:var(--ink);margin:0 0 6px}
+.empty p{margin:0;max-width:52ch}
+.summary-bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.summary-bar h2{font:700 1.3rem var(--display);margin:0}
+.table-wrap{overflow-x:auto;margin-bottom:20px}
+table{border-collapse:collapse;width:100%;font-size:14px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:#f3f6f7;font-weight:600}
+td.name{white-space:normal;max-width:280px;word-break:break-word}
+tr:last-child td{border-bottom:0}
+tbody tr[data-jump]{cursor:pointer}
+tbody tr[data-jump]:hover{background:#f6fafb}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;margin-bottom:16px}
+.card h3{font:600 .95rem var(--mono);margin:0 0 14px;color:var(--muted);word-break:break-word}
+.call{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 18px}
+.geno{font:700 clamp(2.6rem,6vw,4rem)/1 var(--display);letter-spacing:-.03em}
+.cls{font-size:15px;color:var(--muted)}
+.badge{display:inline-block;font-weight:600;font-size:13px;padding:3px 10px;border-radius:99px;border:1.5px solid currentColor}
+.badge.high{color:var(--high)} .badge.medium{color:var(--medium)} .badge.low,.badge.unreliable{color:var(--low)}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin:18px 0;padding:14px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.facts dt{font-size:13px;color:var(--muted)} .facts dd{margin:0;font-weight:600}
+.warn{background:#fff6dd;border-left:4px solid #e0a526;padding:8px 12px;margin:0 0 10px;font-size:14px;border-radius:0 6px 6px 0}
+.err{background:#fbe9e7;border-left:4px solid var(--low);padding:10px 12px;font-size:14px;border-radius:0 6px 6px 0}
+.bars{margin-top:6px}
+.bar{display:grid;grid-template-columns:88px 1fr 56px;align-items:center;gap:10px;font-size:13px;margin:5px 0}
+.bar .lab{font-family:var(--mono)}
+.bar .track{height:10px;background:#e8edf0;border-radius:2px;position:relative}
+.bar .fill{position:absolute;top:0;bottom:0;left:0;border-radius:2px;background:#9db4bc}
+.bar.top .fill{background:var(--accent)}
+.bar.top .lab,.bar.top .val{font-weight:600}
+.bar .val{text-align:right;font-family:var(--mono)}
+details summary{cursor:pointer;color:var(--accent);font-weight:600;font-size:14px;margin-top:10px}
+.note{font-size:13px;color:var(--muted);margin-top:28px;max-width:80ch}
+.note p{margin:0 0 8px}
+.spinner{display:inline-block;width:14px;height:14px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;border-radius:50%;margin-right:8px;vertical-align:-2px;animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spinner{animation:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>NDV genotype predictor</h1>
+  <p>Paste the F gene of a Newcastle disease virus isolate and get its genotype (23 genotypes across class I and class II).</p>
+</header>
+
+<main>
+  <section class="panel input-panel" aria-labelledby="in-label">
+    <label class="field" id="in-label" for="seq">F gene nucleotide sequence</label>
+    <textarea id="seq" spellcheck="false" autocomplete="off" placeholder="Paste one sequence, or several in FASTA format (lines starting with &gt;)"></textarea>
+    <div class="ribbon" aria-hidden="true"><canvas id="ribbon" height="14"></canvas></div>
+    <div class="meta">
+      <span id="count">No sequence yet</span>
+      <span class="legend" aria-hidden="true"><span><i style="background:var(--A)"></i>A</span><span><i style="background:var(--C)"></i>C</span><span><i style="background:var(--G)"></i>G</span><span><i style="background:var(--T)"></i>T</span></span>
+    </div>
+    <div class="row">
+      <button id="go" type="button" disabled>Loading model</button>
+      <label class="btn secondary" for="file" tabindex="0" id="filebtn">Upload FASTA</label>
+      <input id="file" type="file" accept=".fa,.fasta,.fas,.fna,.txt" hidden>
+      <button id="example" type="button" class="secondary">Load example</button>
+      <button id="clear" type="button" class="secondary">Clear</button>
+    </div>
+    <div id="error" role="alert"></div>
+    <p class="hint"><b>Use nucleotides, not amino acids.</b> The model was trained on the F gene coding sequence (about 1,662 nt). Up to 500 sequences at a time. Everything runs in your browser; sequences are never uploaded. U is converted to T automatically.</p>
+  </section>
+
+  <section id="results" aria-live="polite">
+    <div class="empty">
+      <h2>Your results will appear here</h2>
+      <p>Paste a sequence on the left, or load the example, then choose Predict genotype.</p>
+    </div>
+  </section>
+</main>
+
+<script src="ndv-engine.js"></script>
+<script>
+const EXAMPLE = "ATGGGCTCCAGATCTTCTACCAGGATCCCAGTACCTCTGATGCTGACTGTTCGGGTCGCGCTGGCACTGAGTTGCGTCCGTCTGACAAGCTCCCTTGATGGCAGGCCTCTTGCAGCTGCAGGGATTGTGGTAACAGGAGACAAAGCGGTCAACATATACACCTCATCCCAGACGGGGTCGATCATAGTCAAGTTACTCCCCAATATGCCCAAGGACAAAGAGGCGTGTGCAAAAGCCCCATTGGAGGCGTATAACAGGACATTGACTACTCTGCTCACCCCCCTTGGTGATTCTATCCGTAGGATACAAGAGTCCGTGACTACATCTGGAGGAGGGAAACAGGGACGCCTTATAGGCGCTATTATCGGTGGTGCGGCTCTCGGGGTTGCAACCGCTGCACAGATAACAGCAGCTTCGGCTTTGATACAAGCCAACCAAAATGCTGCTAACATCCTCCGGCTTAAAGAGAGCATTGCTGCAACCAATGAGGCTGTGCACGAAGTCACTGACGGATTATCGCAACTAGCCGTGGCAGTCGGGAAGATGCAACAATTTGTTAATGACCAGTTTAATAAAACAGCTCAGGAATTGGACTGTATAAAAATCACACAGCAGGTTGGTGTAGAACTCAACCTGTACCTAACTGAATTGACTACAGTATTCGGGCCACAAATCACCTCCCCTGCTTTAACCCAGCTGACTATCCAGGCACTTTATAATCTAGCTGGTGGGAATATGGATTACTTGTTGACAAAGTTAGGTGTAGGGAACAACCAACTCAGCTCATTAATTGGTAGCGGCCTGATCACCGGCAACCCTATCCTGTACGACTCACAGACTCAGCTCCTGGGTATACAAGTAACCCTACCCTCAGTTGGGAACCTGAATAATATGCGTGCCACCTACCTGGAAACTTTGTCTGTAAGTACAACCAAAGGATTTGCCTCAGCACTTGTCCCAAAGGTGGTGACACAGGTCGGTTCTGTGATAGAAGAACTTGACACCTCATACTGTATAGAGACCGATTTAGATCTATATTGTACAAGAATAGTGACATTCCCTATGTCTCCTGGTATTTACTCCTGTTTGAGCGGCAATACATCGGCTTGTATGTATTCGAAGACTGAGGGCGCACTCACCACGCCGTACATGACCCTCAAAGGCTCGGTTATTGCCAACTGTAAGATGACAACATGTAGATGTGCAGACCCCCCGGGTATCATATCGCAAAATTATGGAGAAGCTGTGTCTCTAATAGATAGGCAATCGTGCAATATCTTATCCTTGGACGGGATAACTTTGAGGCTCAGTGGAGAATTTGATGCAACTTATCAAAAGAATATCTCAATACAAGATTCTCAAGTAATCGTGACAGGCAATCTCGATATCTCGACTGAGCTTGGGAATGTTAACAACTCGATAAGTAATGCTCTAGATAAGTTAGAGGAAAGCAACAGCAAACTAGACAAGGTCAATGTCAAACTGACCAGCACGTCTGCCCTCATCACCTACATTGTTTTAACTGTCATATCTCTTGTTTGCGGTATACTTAGCCTGGTTCTAGCATGCTACCTGATGTACAAGCAAAAGGCGCAACAGAAGACCTTGTTATGGCTTGGGAATAATACCCTGGACCAGATGAGGGCCACTACGAAAATGTGA";
+const $ = id => document.getElementById(id);
+const seqEl = $("seq"), resEl = $("results"), errEl = $("error"), goBtn = $("go");
+const COLORS = {A:"#2e9e6b", C:"#3a6ea5", G:"#e0a526", T:"#c8453b", U:"#c8453b"};
+let lastResults = [];
+
+function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* sequence ribbon: one coloured column per base of the first sequence */
+function drawRibbon(){
+  const text = seqEl.value;
+  const first = text.split(/^>.*$/m).map(s => s.replace(/[^A-Za-z]/g,"").toUpperCase()).find(s => s.length) || "";
+  const cv = $("ribbon"), ctx = cv.getContext("2d");
+  cv.width = Math.max(first.length, 1); cv.height = 14;
+  ctx.clearRect(0,0,cv.width,14);
+  for(let i=0;i<first.length;i++){ ctx.fillStyle = COLORS[first[i]] || "#9aa7ae"; ctx.fillRect(i,0,1,14); }
+  const n = (text.match(/^>/gm) || []).length;
+  $("count").textContent = !first.length ? "No sequence yet"
+    : n > 1 ? `${n} sequences; ribbon shows the first (${first.length} nt)`
+    : `${first.length} nucleotides`;
+}
+let t; seqEl.addEventListener("input", () => { clearTimeout(t); t = setTimeout(drawRibbon, 120); });
+
+function showError(msg){ errEl.textContent = msg; errEl.style.display = msg ? "block" : "none"; }
+
+const CONF = {high:"High confidence", medium:"Medium confidence", low:"Low confidence: check manually", unreliable:"Not reliable"};
+
+function barsHTML(scores, n){
+  const max = Math.max(...scores.map(s => s.score)), min = Math.min(...scores.map(s => s.score));
+  const span = (max - min) || 1;
+  return scores.slice(0, n).map((s,i) =>
+    `<div class="bar ${i===0?"top":""}"><span class="lab">${esc(s.label)}</span><span class="track"><span class="fill" style="width:${Math.max(2,((s.score-min)/span)*100).toFixed(1)}%"></span></span><span class="val">${s.score.toFixed(2)}</span></div>`).join("");
+}
+
+function cardHTML(r, i){
+  const head = `<h3 id="r${i}">${esc(r.name)}</h3>`;
+  if(r.error) return `<article class="card">${head}<div class="err">${esc(r.error)}</div></article>`;
+  const warns = r.warnings.map(w => `<p class="warn">${esc(w)}</p>`).join("");
+  return `<article class="card">${head}
+    <div class="call"><span class="geno">${esc(r.label)}</span><span class="cls">Class ${esc(r.class)}, genotype ${esc(r.genotype)}</span><span class="badge ${r.confidence}">${CONF[r.confidence]}</span></div>
+    <dl class="facts">
+      <div><dt>Second choice</dt><dd>${esc(r.second_label)}</dd></div>
+      <div><dt>Lead over second choice</dt><dd>${r.gap.toFixed(2)}</dd></div>
+      <div><dt>Sequence length</dt><dd>${r.length} nt</dd></div>
+      <div><dt>Known 6-mers</dt><dd>${(r.coverage*100).toFixed(1)}%</dd></div>
+    </dl>
+    ${warns}
+    <div class="bars">${barsHTML(r.scores, 5)}</div>
+    <details><summary>Show all ${r.scores.length} genotype scores</summary><div class="bars">${barsHTML(r.scores, r.scores.length)}</div></details>
+  </article>`;
+}
+
+function render(results){
+  lastResults = results;
+  const ok = results.filter(r => !r.error).length;
+  let html = "";
+  if(results.length > 1){
+    html += `<div class="summary-bar"><h2>${results.length} sequences, ${ok} predicted</h2><button class="secondary" id="csv" type="button">Download CSV</button></div>
+    <div class="table-wrap"><table><thead><tr><th>Sequence</th><th>Genotype</th><th>Confidence</th><th>Second choice</th><th>Lead</th><th>Length</th></tr></thead><tbody>` +
+    results.map((r,i) => r.error
+      ? `<tr data-jump="r${i}"><td class="name">${esc(r.name)}</td><td colspan="5">${esc(r.error)}</td></tr>`
+      : `<tr data-jump="r${i}"><td class="name">${esc(r.name)}</td><td><b>${esc(r.label)}</b></td><td>${esc(r.confidence)}</td><td>${esc(r.second_label)}</td><td>${r.gap.toFixed(2)}</td><td>${r.length}</td></tr>`).join("") +
+    `</tbody></table></div>`;
+  } else {
+    html += `<div class="summary-bar"><h2>Result</h2><button class="secondary" id="csv" type="button">Download CSV</button></div>`;
+  }
+  html += results.map(cardHTML).join("");
+  html += `<div class="note"><p><b>How to read this.</b> Scores are Linear SVM decision values: higher means a closer match to that genotype. The lead is the score difference between the first and second choice. Confidence levels come from that lead (high at 0.8 or more, medium at 0.4 or more) and are a rule of thumb, not a calibrated probability.</p>
+  <p>Cross-validated accuracy on 2,662 training sequences was 99.96%, but the model only knows the genotypes it was trained on. A new or recombinant lineage will be assigned to the nearest known genotype, so confirm low-confidence calls with phylogenetic analysis.</p></div>`;
+  resEl.innerHTML = html;
+  $("csv").onclick = downloadCSV;
+  resEl.querySelectorAll("tr[data-jump]").forEach(tr => tr.onclick = () => $(tr.dataset.jump).scrollIntoView({behavior:"smooth", block:"start"}));
+}
+
+function downloadCSV(){
+  const q = v => `"${String(v ?? "").replace(/"/g,'""')}"`;
+  const rows = [["sequence","predicted_genotype","class","confidence","second_choice","score_gap","length_nt","known_6mer_fraction","notes"]];
+  lastResults.forEach(r => rows.push([r.name, r.label, r.class, r.confidence, r.second_label, r.gap, r.length, r.coverage, r.error || r.warnings.join(" ")]));
+  const blob = new Blob([rows.map(r => r.map(q).join(",")).join("\n")], {type:"text/csv"});
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "ndv_genotype_predictions.csv"; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+let engine = null;
+fetch("model.json").then(r => { if(!r.ok) throw new Error(r.status); return r.json(); })
+  .then(m => { engine = NDV.createEngine(m); goBtn.disabled = false; goBtn.textContent = "Predict genotype"; })
+  .catch(() => showError("Could not load model.json. If you opened index.html straight from a folder, start a local server instead (python -m http.server) and open http://localhost:8000."));
+
+function predict(){
+  showError("");
+  if(!engine){ showError("The model is still loading. Try again in a moment."); return; }
+  const records = NDV.parseInput(seqEl.value);
+  if(!records.length){ showError("Paste a sequence or upload a FASTA file first."); return; }
+  if(records.length > NDV.MAX_SEQUENCES){ showError(`Too many sequences (${records.length}). The limit is ${NDV.MAX_SEQUENCES} at a time.`); return; }
+  goBtn.disabled = true; goBtn.innerHTML = '<span class="spinner"></span>Predicting';
+  setTimeout(() => {   // let the button repaint before the calculation
+    try{ render(engine.predictRecords(records)); resEl.scrollIntoView({behavior:"smooth", block:"start"}); }
+    catch(e){ showError("Prediction failed: " + e.message); }
+    finally{ goBtn.disabled = false; goBtn.textContent = "Predict genotype"; }
+  }, 20);
+}
+
+goBtn.onclick = predict;
+seqEl.addEventListener("keydown", e => { if((e.ctrlKey || e.metaKey) && e.key === "Enter") predict(); });
+$("example").onclick = () => { seqEl.value = ">example_F_gene\n" + EXAMPLE; drawRibbon(); showError(""); };
+$("clear").onclick = () => { seqEl.value = ""; drawRibbon(); showError(""); };
+$("filebtn").addEventListener("keydown", e => { if(e.key === "Enter" || e.key === " "){ e.preventDefault(); $("file").click(); } });
+$("file").onchange = e => {
+  const f = e.target.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { seqEl.value = rd.result; drawRibbon(); showError(""); };
+  rd.readAsText(f); e.target.value = "";
+};
+drawRibbon();
+</script>
+</body>
+</html>
